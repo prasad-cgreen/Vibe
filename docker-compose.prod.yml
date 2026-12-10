@@ -1,0 +1,76 @@
+# Production stack for one server (e.g. vibe.cgreen.in).
+#
+#   docker compose -f docker-compose.prod.yml up -d --build
+#
+# Settings come from .env in this folder:
+#   APP_DOMAIN  domain name, e.g. vibe.cgreen.in
+#   DATA_DIR    absolute path on the server of the copied "Files" folder
+#   GEMINI_API_KEY / OPENAI_API_KEY
+#
+# Every service sees DATA_DIR as /data/Files, so the saved recordings,
+# transcripts, insights database and app state are the same as on the local PC.
+# Only Caddy (ports 80/443) is reachable from outside.
+
+services:
+  processor:
+    build:
+      context: .
+      dockerfile: services/processor/Dockerfile
+    env_file: .env
+    environment:
+      FILES_ROOT: /data/Files
+      PROCESSOR_STORAGE_DIR: /data/Files/data/object-store
+      AGENT_INSIGHTS_DB_PATH: /data/Files/data/agent_insights.sqlite3
+      API_ORIGINS: http://api:4000
+    volumes:
+      - ${DATA_DIR:?Set DATA_DIR in .env to the server path of the Files folder}:/data/Files
+    restart: unless-stopped
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    env_file: .env
+    environment:
+      PORT: 4000
+      PROCESSOR_URL: http://processor:8001
+      FILES_ROOT: /data/Files
+      LOCAL_STATE_PATH: /data/Files/data/api-state.json
+      WEB_ORIGIN: https://${APP_DOMAIN:?Set APP_DOMAIN in .env}
+      # Empty = file-based app state (api-state.json), the same as the local setup.
+      DATABASE_URL: ""
+    volumes:
+      - ${DATA_DIR}:/data/Files
+    depends_on:
+      - processor
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: https://${APP_DOMAIN}
+    depends_on:
+      - api
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2-alpine
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - web
+      - api
+    restart: unless-stopped
+
+volumes:
+  caddy-data:
+  caddy-config:

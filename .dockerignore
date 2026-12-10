@@ -1,0 +1,33 @@
+# Only source code goes into the images. Data is mounted from DATA_DIR at runtime.
+**/node_modules
+**/.next
+**/dist
+**/__pycache__
+**/*.py[cod]
+**/.pytest_cache
+**/pytest-cache-files-*
+**/*.tsbuildinfo
+.git
+.env
+**/.env
+!**/.env.example
+Files
+**/Files
+.processor-data
+.test_artifacts
+uploads
+output
+backups
+tmp
+legacy/.venv
+react agent analyser
+*.xlsx
+*.xls
+*.csv
+*.pdf
+*.docx
+*.pptx
+*.mp3
+*.wav
+*.sqlite3
+~$*

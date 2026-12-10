@@ -1,0 +1,14 @@
+# vibe.cgreen.in -> HTTPS (certificate issued automatically by Caddy)
+#   /api/*  -> Node API
+#   other   -> Next.js website
+{$APP_DOMAIN} {
+	encode gzip
+
+	handle /api/* {
+		reverse_proxy api:4000
+	}
+
+	handle {
+		reverse_proxy web:3000
+	}
+}

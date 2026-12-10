@@ -4,7 +4,7 @@ import re
 import os
 import hashlib
 from datetime import datetime
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -85,3 +85,45 @@ def save_bytes(category: str, filename: str, content: bytes) -> Path:
 def save_text(category: str, filename: str, content: str) -> Path:
     return save_bytes(category, filename, content.encode("utf-8"))
 
+
+# Saved records keep file references relative to FILES_ROOT (for example
+# "2026-12-02/transcripts/123_transcript.txt") so the data folder can be moved
+# to another machine or server by changing FILES_ROOT only.
+_DATE_FOLDER = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def portable_reference(path: Path | str) -> str:
+    """Path relative to FILES_ROOT (with "/" separators) when it lies inside it."""
+    try:
+        return Path(path).resolve().relative_to(FILES_ROOT).as_posix()
+    except ValueError:
+        return str(path)
+
+
+def resolve_reference(reference: str | None) -> Path | None:
+    """Find a saved file from a stored reference.
+
+    Accepts references relative to FILES_ROOT, absolute paths that still exist,
+    and absolute paths saved on another machine (e.g. a Windows path such as
+    C:\\...\\Files\\2026-12-02\\transcripts\\x.txt on a Linux server), which are
+    re-rooted at the dated folder under the current FILES_ROOT.
+    """
+    text = str(reference or "").strip()
+    if not text:
+        return None
+    direct = Path(text)
+    if direct.is_absolute() and direct.is_file():
+        return direct
+    windows_style = "\\" in text or re.match(r"^[A-Za-z]:", text) is not None
+    parts = PureWindowsPath(text).parts if windows_style else PurePosixPath(text).parts
+    if not direct.is_absolute() and not re.match(r"^[A-Za-z]:", text):
+        candidate = FILES_ROOT.joinpath(*parts)
+        if candidate.is_file():
+            return candidate
+    for index in range(len(parts) - 1, -1, -1):
+        if _DATE_FOLDER.match(parts[index]):
+            candidate = FILES_ROOT.joinpath(*parts[index:])
+            if candidate.is_file():
+                return candidate
+            break
+    return None

@@ -10,7 +10,7 @@ WORKDIR /app
 ARG NEXT_PUBLIC_API_URL=http://localhost:4000
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
 COPY --from=dependencies /app/node_modules ./node_modules
-COPY package.json ./
+COPY package.json package-lock.json* ./
 COPY apps/web ./apps/web
 RUN npm run build -w @agent-analyser/web
 

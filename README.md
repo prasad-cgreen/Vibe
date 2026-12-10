@@ -1,110 +1,135 @@
 # Vibe
 
-Full-stack migration of the supplied Streamlit application. The React interface preserves the original blue-and-white visual system, card layout, three-column workspace, controls, tabs, KPI cards, and donut-chart presentation while moving orchestration and long-running work out of Streamlit.
+Vibe analyses HR exit-interview call recordings. It transcribes each call, identifies the employee's evidence-backed reasons for leaving, and summarises them by Team Leader, Assistant Manager and process (Overall Insights, with PDF and PowerPoint exports).
 
 ## Architecture
 
 ```text
-Next.js / React / Material UI (port 3000)
-                 |
-                 v
-Node.js / Express orchestration API (port 4000)
-        |                    |
-        v                    v
-PostgreSQL            FastAPI processor (port 8001)
-                             |
-                 existing Python business logic
-                             |
-                S3-compatible storage or volume
+Browser ── https://vibe.cgreen.in
+              |
+        Caddy (HTTPS, ports 80/443)            production only
+          |                     |
+  Next.js website (3000)   Node.js API (4000)  ── /api/*
+                                |
+                    FastAPI processor (8001)   Python analysis logic
+                                |
+                     Data folder ("Files")     database, recordings, transcripts, reports
 ```
 
-- `apps/web`: Next.js App Router, React, TypeScript, Material UI, and MUI X Charts.
-- `apps/api`: upload coordination, duplicate-job protection, workflow state, persistence, exports, and frontend-safe responses.
-- `services/processor`: FastAPI adapter around the original Pandas/OpenPyXL, recording, transcription, grounding, and reporting logic.
-- `legacy`: inspected source project retained as the migration reference and processing core.
-- `infra/schema.sql`: PostgreSQL tables for datasets, recordings, transcripts, jobs, and completed analyses.
+- `apps/web`: Next.js, React, TypeScript, Material UI.
+- `apps/api`: uploads, job tracking, app state, exports.
+- `services/processor`: FastAPI service around the Python logic in `legacy/core` (Excel parsing, recordings, transcription, insights, reports).
+- `deploy/Caddyfile`, `docker-compose.prod.yml`: production server setup.
 
-## Preserved and migrated behavior
+## Data folder
 
-- Calling-data workbook analysis and field auto-detection.
-- Optional Agents Data Sheet shown only after a calling workbook is chosen.
-- Contact No ↔ Caller No identity matching with phone normalization and ambiguous/unmatched review states.
-- Automatic recording retrieval when the focused row changes, with SSRF checks, audio validation, de-duplication, and manual upload fallback.
-- User-initiated transcription followed by automatic insight generation.
-- Successful transcripts are saved before insight generation. If analysis fails, retrying reuses the transcript instead of repeating transcription.
-- Evidence-grounded primary/secondary reasons, subtopics, confidence, uncertainty, and transcript evidence.
-- Eight-category distribution based on actual classified-agent counts. Business reference weightages do not drive the chart.
-- Separate inconclusive and identity-review counts.
-- JSON, CSV, and formatted Excel output.
-- PostgreSQL persistence with in-memory fallback when `DATABASE_URL` is omitted for quick local development.
-- S3-compatible encrypted object storage when `S3_BUCKET` is configured, with persistent local-volume fallback.
+All saved data lives in **one folder, `Files`**. It is not in Git (it holds employee data and recordings); copy it separately.
 
-## Local setup
+| Path inside `Files` | Contents |
+|---|---|
+| `data/agent_insights.sqlite3` | Analysed insights behind Overall Insights (most important) |
+| `data/api-state.json` | Datasets, analyses and transcripts shown in the app |
+| `data/object-store/` | Recordings and uploaded workbooks |
+| `YYYY-MM-DD/` | Daily transcripts, reports, charts and audio |
 
-1. Copy `.env.example` to `.env` and add the server-side provider keys you intend to use.
-2. Install JavaScript dependencies:
+The app finds this folder through `.env`:
+
+| Variable | Points to |
+|---|---|
+| `FILES_ROOT` | the `Files` folder |
+| `PROCESSOR_STORAGE_DIR` | `Files/data/object-store` |
+| `AGENT_INSIGHTS_DB_PATH` | `Files/data/agent_insights.sqlite3` |
+| `LOCAL_STATE_PATH` | `Files/data/api-state.json` |
+
+Saved transcript references are resolved relative to `FILES_ROOT`, including references saved on another machine (for example a Windows `C:\...\Files\2026-12-02\...` path on a Linux server). Moving the data therefore only needs the folder copied and the paths above changed.
+
+## Local setup (Windows)
+
+1. Copy `.env.example` to `.env`, add `GEMINI_API_KEY` / `OPENAI_API_KEY`, and check the four data paths.
+2. Install dependencies:
 
    ```powershell
    npm install
-   ```
-
-3. Install the processing service dependencies. The extracted source environment can be reused:
-
-   ```powershell
    .\legacy\.venv\Scripts\python.exe -m pip install -r .\services\processor\requirements.txt
    ```
 
-4. Start the frontend, Node API, and Python processor together:
+3. Start the website, API and processor together (or double-click `run.bat`):
 
    ```powershell
    npm run dev
    ```
 
-Open `http://localhost:3000`. Choose **Use sample** to analyse the supplied workbooks without uploading files.
+Open `http://localhost:3000`. Upload the calling-data workbook, and optionally the Exit Data sheet as the agents file.
 
-For separate terminals, use `npm run dev -w @agent-analyser/web`, `npm run dev -w @agent-analyser/api`, and `npm run dev:processor`.
+## Server deployment (vibe.cgreen.in)
 
-To run PostgreSQL locally, start only the database service and then run the apps as above:
+Requirements: a Linux server with Docker and Docker Compose, a DNS record for `vibe.cgreen.in` pointing to it, and ports 80 and 443 open. Caddy obtains the HTTPS certificate automatically.
 
-```powershell
-docker compose up postgres -d
+1. **Get the code.**
+
+   ```bash
+   git clone https://github.com/prasad-cgreen/Vibe.git /srv/vibe/app
+   cd /srv/vibe/app
+   ```
+
+2. **Copy the data folder** from the PC to the server, e.g. to `/srv/vibe/Files`. Make sure `Files/data/api-state.json` is the current state file (copy it from the path in the PC's `LOCAL_STATE_PATH` if that points elsewhere). Stop the app on the PC before copying so the database is not mid-write.
+
+3. **Create `.env`** from `.env.example` and set:
+
+   ```env
+   APP_DOMAIN=vibe.cgreen.in
+   DATA_DIR=/srv/vibe/Files
+   GEMINI_API_KEY=...
+   OPENAI_API_KEY=...
+   ```
+
+   `docker-compose.prod.yml` mounts `DATA_DIR` as `/data/Files` and sets `FILES_ROOT`, `PROCESSOR_STORAGE_DIR`, `AGENT_INSIGHTS_DB_PATH`, `LOCAL_STATE_PATH`, the API URL and the allowed origin itself. The local paths in `.env` are ignored there.
+
+4. **Start it.**
+
+   ```bash
+   docker compose -f docker-compose.prod.yml up -d --build
+   ```
+
+5. **Check it.** Open `https://vibe.cgreen.in`, load the dataset and open **Overall Insights**. The counts should match the local version (46 analysed employees; Team Leader and Assistant Manager totals both 46), and saved transcripts should open.
+
+Updating after new code is pushed:
+
+```bash
+cd /srv/vibe/app
+git pull
+docker compose -f docker-compose.prod.yml up -d --build
 ```
 
-For the complete container stack:
+Logs: `docker compose -f docker-compose.prod.yml logs -f api processor`.
 
-```powershell
-docker compose up --build
-```
+**Backups:** back up `DATA_DIR` daily (for example to an S3 bucket in the Mumbai region). It is the only place the data lives; the containers can be rebuilt from Git at any time.
 
-## Environment and deployment
+**Without Docker:** install Node.js 22+ and Python 3.12+, run `npm install`, `npm run build`, install `services/processor/requirements.txt`, set the four data paths in `.env` to the server's `Files` folder, and run the API (`node apps/api/dist/server.js`), the website (`npm run start -w @agent-analyser/web`) and the processor (`uvicorn services.processor.main:app --port 8001`) behind a reverse proxy that sends `/api/*` to port 4000 and everything else to port 3000.
 
-- `NEXT_PUBLIC_API_URL`: browser-facing Node API URL.
-- `PROCESSOR_URL`: private FastAPI URL used by Node.
-- `DATABASE_URL`: PostgreSQL connection string.
-- `GEMINI_API_KEY`, `OPENAI_API_KEY`: processing-service secrets; never exposed to frontend code.
-- `S3_BUCKET`, `S3_ENDPOINT_URL`, `AWS_REGION`: optional AWS S3, Cloudflare R2, MinIO, or other S3-compatible storage.
-- `PROCESSOR_STORAGE_DIR`: persistent-volume fallback when S3 is not configured.
-- `WEB_ORIGIN`: allowed frontend origin for the Node API.
+## Environment variables
 
-Recommended production topology:
-
-- deploy `apps/web` to Vercel or a compatible Next.js host;
-- deploy `apps/api` and `services/processor` as independent containers;
-- use managed PostgreSQL and encrypted S3-compatible object storage;
-- place the application behind the organization’s SSO or identity-aware proxy;
-- run the processor on a background worker platform for high-volume workloads.
+| Variable | Purpose |
+|---|---|
+| `GEMINI_API_KEY`, `OPENAI_API_KEY` | Transcription and insight providers (server-side only) |
+| `FILES_ROOT`, `PROCESSOR_STORAGE_DIR`, `AGENT_INSIGHTS_DB_PATH`, `LOCAL_STATE_PATH` | Data folder paths (see above) |
+| `APP_DOMAIN`, `DATA_DIR` | Production domain and server data folder (Docker) |
+| `NEXT_PUBLIC_API_URL` | API address used by the browser (built into the website) |
+| `WEB_ORIGIN` | Website address allowed to call the API |
+| `PROCESSOR_URL` | Processor address used by the API |
+| `DATABASE_URL` | Optional PostgreSQL for the API; leave unset to use `api-state.json` |
+| `S3_BUCKET`, `S3_ENDPOINT_URL`, `AWS_REGION` | Optional S3-compatible storage for recordings |
 
 ## Verification
 
 ```powershell
 npm run typecheck
 npm test
-npm run build
 .\legacy\.venv\Scripts\python.exe -m pytest .\legacy\tests -q
 ```
 
-The migrated API also exposes health checks at `GET /health` on ports 4000 and 8001.
+Health checks: `GET /health` on the API (port 4000) and the processor (port 8001).
 
 ## Safety notes
 
-This application processes employee-related information and recordings. Obtain the required consent, enforce retention rules, and restrict access before deployment. AI findings are evidence-linked decision support and must not be used as the sole basis for employment action. Missing audio, silence, or unavailable transcripts are never treated as proof that an agent has no concerns.
+Vibe processes employee information and call recordings. Restrict access to authorised HR users before exposing it on the internet, obtain the required consent, and apply retention rules. AI findings are evidence-linked decision support and must not be the sole basis for employment action. Missing audio, silence or unavailable transcripts are never treated as proof that an employee had no concerns.

@@ -33,7 +33,7 @@ from core.persistence import _percentages, load_call_insights, overall_insights,
 from core.overall_reporting import build_overall_chart_png, build_overall_excel_report, build_overall_pdf_report  # noqa: E402
 from core.recordings import RecordingError, fetch_recording, recording_from_upload  # noqa: E402
 from core.reporting import build_excel_report  # noqa: E402
-from core.storage import FILES_ROOT, safe_filename, save_bytes, save_text  # noqa: E402
+from core.storage import FILES_ROOT, portable_reference, resolve_reference, safe_filename, save_bytes, save_text  # noqa: E402
 from core.transcription import TranscriptionError, transcribe_faster_whisper, transcribe_openai  # noqa: E402
 
 
@@ -262,7 +262,7 @@ def generate_insight(request: InsightRequest) -> dict[str, Any]:
             request.sheet_name,
             context,
             insight,
-            transcript_reference=str(transcript_path),
+            transcript_reference=portable_reference(transcript_path),
             recording_reference=request.recording_reference,
         )
         insight_payload = insight.model_dump(mode="json")
@@ -274,7 +274,7 @@ def generate_insight(request: InsightRequest) -> dict[str, Any]:
             "sheet_name": request.sheet_name,
             "metadata": context,
             "recording_reference": request.recording_reference,
-            "transcript_reference": str(transcript_record_path),
+            "transcript_reference": portable_reference(transcript_record_path),
             "transcript": request.transcript,
             "insight": insight_payload,
         }
@@ -649,13 +649,14 @@ def _safe_report_name(value: str) -> str:
 def _load_saved_transcript(record: dict[str, Any]) -> dict[str, Any]:
     call_id = str(record.get("call_id") or "")
     candidates: list[Path] = []
-    reference = Path(str(record.get("transcript_reference") or ""))
-    if str(reference) and reference.is_file():
+    # The stored reference may be relative to FILES_ROOT or an absolute path
+    # saved on another machine; resolve_reference handles both.
+    reference = resolve_reference(record.get("transcript_reference"))
+    if reference is not None:
         candidates.append(reference)
     clean_call_id = safe_filename(call_id, "recording")
-    candidates.extend(FILES_ROOT.glob(f"*/transcripts/{clean_call_id}_transcript.json"))
-    candidates.extend(FILES_ROOT.glob(f"*/transcripts/{clean_call_id}_transcript_record.json"))
-    candidates.extend(FILES_ROOT.glob(f"*/transcripts/{clean_call_id}_transcript.txt"))
+    for pattern in ("_transcript*.json", "_transcript*.txt"):
+        candidates.extend(FILES_ROOT.glob(f"*/transcripts/{clean_call_id}{pattern}"))
     candidates = sorted({path.resolve() for path in candidates if path.is_file()}, key=lambda path: path.stat().st_mtime, reverse=True)
     for path in candidates:
         try:

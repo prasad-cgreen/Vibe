@@ -12,5 +12,6 @@ WORKDIR /app
 ENV NODE_ENV=production
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/apps/api/dist ./dist
+COPY apps/api/package.json ./package.json
 EXPOSE 4000
 CMD ["node", "dist/server.js"]
