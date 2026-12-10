@@ -1,0 +1,19 @@
+{
+  "name": "agent-behavior-analyser",
+  "private": true,
+  "version": "1.0.0",
+  "workspaces": ["apps/web", "apps/api"],
+  "scripts": {
+    "dev": "concurrently --kill-others-on-fail -n web,api,processor -c blue,green,magenta \"npm run dev -w @agent-analyser/web\" \"npm run dev -w @agent-analyser/api\" \"npm run dev:processor\"",
+    "build": "npm run build -w @agent-analyser/api && npm run build -w @agent-analyser/web",
+    "typecheck": "npm run typecheck -w @agent-analyser/api && npm run typecheck -w @agent-analyser/web",
+    "test": "npm run test -w @agent-analyser/api && npm run test -w @agent-analyser/web",
+    "dev:processor": "node scripts/start-processor.mjs"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

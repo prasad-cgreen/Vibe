@@ -1,0 +1,65 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: agent_analyser
+      POSTGRES_USER: agent_analyser
+      POSTGRES_PASSWORD: agent_analyser
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./infra/schema.sql:/docker-entrypoint-initdb.d/001-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U agent_analyser -d agent_analyser"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    ports:
+      - "5432:5432"
+
+  processor:
+    build:
+      context: .
+      dockerfile: services/processor/Dockerfile
+    env_file: .env
+    volumes:
+      - processor-data:/data
+    environment:
+      PROCESSOR_STORAGE_DIR: /data
+      AGENT_INSIGHTS_DB_PATH: /data/agent_insights.sqlite3
+    ports:
+      - "8001:8001"
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    env_file: .env
+    environment:
+      PORT: 4000
+      PROCESSOR_URL: http://processor:8001
+      DATABASE_URL: postgresql://agent_analyser:agent_analyser@postgres:5432/agent_analyser
+    depends_on:
+      postgres:
+        condition: service_healthy
+      processor:
+        condition: service_started
+    ports:
+      - "4000:4000"
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:4000
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:4000
+    depends_on:
+      - api
+    ports:
+      - "3000:3000"
+
+volumes:
+  postgres-data:
+  processor-data:
+

@@ -1,0 +1,16 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.pytest-tmp/
+.test-tmp/*
+!.test-tmp/.gitkeep
+.test_artifacts/
+*.py[cod]
+.streamlit/secrets.toml
+.env
+.env.*
+!.env.example
+Files/
+outputs/
+data/private/
+

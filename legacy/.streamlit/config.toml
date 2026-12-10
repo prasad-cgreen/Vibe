@@ -1,0 +1,41 @@
+[server]
+maxUploadSize = 100
+
+[theme]
+base = "light"
+showWidgetBorder = true
+showSidebarBorder = false
+baseRadius = "12px"
+buttonRadius = "10px"
+font = "sans-serif"
+headingFont = "sans-serif"
+codeFont = "monospace"
+baseFontSize = 14
+baseFontWeight = 400
+headingFontSizes = ["30px", "23px", "19px", "16px", "14px", "12px"]
+headingFontWeights = [700, 650, 600, 600, 500, 500]
+metricValueFontSize = "2rem"
+metricValueFontWeight = 700
+linkUnderline = false
+paddingTop = "0.45rem"
+paddingBottom = "1.25rem"
+primaryColor = "#2563EB"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F3F6FC"
+codeBackgroundColor = "#EEF3FB"
+textColor = "#172033"
+linkColor = "#1D4ED8"
+borderColor = "#D7E0EE"
+greenColor = "#15803D"
+redColor = "#B91C1C"
+yellowColor = "#B45309"
+orangeColor = "#C2410C"
+blueColor = "#1D4ED8"
+violetColor = "#6D28D9"
+grayColor = "#64748B"
+chartCategoricalColors = ["#2563EB", "#0EA5E9", "#6366F1", "#8B5CF6", "#14B8A6", "#F59E0B", "#EF4444"]
+chartSequentialColors = ["#EFF6FF", "#DBEAFE", "#BFDBFE", "#93C5FD", "#60A5FA", "#3B82F6", "#2563EB", "#1D4ED8", "#1E40AF", "#1E3A8A"]
+dataframeBorderColor = "#D7E0EE"
+dataframeHeaderBackgroundColor = "#EAF1FF"
+dataframeHeaderTextColor = "#172033"
+
