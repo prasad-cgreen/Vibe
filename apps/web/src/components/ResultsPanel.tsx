@@ -13,6 +13,7 @@ import {
   GroupsOutlined,
   FormatQuote,
   InsightsOutlined,
+  OpenInFull,
   PieChartOutline,
   PersonOutline,
   PictureAsPdfOutlined,
@@ -33,7 +34,9 @@ import {
   ButtonGroup,
   Chip,
   Collapse,
+  Dialog,
   Divider,
+  Fade,
   IconButton,
   MenuItem,
   Paper,
@@ -47,6 +50,7 @@ import {
   TableRow,
   Tabs,
   TextField,
+  Tooltip,
   Typography,
 } from "@mui/material";
 import { BarChart } from "@mui/x-charts/BarChart";
@@ -76,21 +80,97 @@ type Props = {
 };
 
 export function ResultsPanel({ analyses, recordings, workforce, analysis, transcript, recording, activeTab, onTabChange, overall, datasetId, onRefresh, onSelectRecording, exportUrl, overallExportUrl }: Props) {
+  const [popupOpen, setPopupOpen] = useState(false);
+  const tabLabels = ["Transcript", "Insights", "Overall Insights", "JSON"];
+
+  // The pop-up uses the browser's real full-screen mode (like F11), so the
+  // browser tabs, address bar and taskbar are hidden while it is open.
+  const openPopup = () => {
+    setPopupOpen(true);
+    if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+      document.documentElement.requestFullscreen().catch(() => undefined);
+    }
+  };
+  const closePopup = () => {
+    setPopupOpen(false);
+    if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => undefined);
+  };
+  // Esc in full-screen is handled by the browser: when it leaves full-screen,
+  // close the pop-up too.
+  useEffect(() => {
+    const onFullscreenChange = () => {
+      if (!document.fullscreenElement) setPopupOpen(false);
+    };
+    document.addEventListener("fullscreenchange", onFullscreenChange);
+    return () => document.removeEventListener("fullscreenchange", onFullscreenChange);
+  }, []);
+
+  const tabs = (
+    <Tabs value={activeTab} onChange={(_, value) => onTabChange(value)} variant="scrollable" scrollButtons={false} sx={{ flex: 1, minWidth: 0, minHeight: 45, "& .MuiTabs-indicator": { height: 3, borderRadius: "3px 3px 0 0" } }}>
+      <Tab icon={<DescriptionOutlined sx={{ fontSize: 15 }} />} iconPosition="start" label="Transcript" />
+      <Tab icon={<InsightsOutlined sx={{ fontSize: 15 }} />} iconPosition="start" label="Insights" />
+      <Tab icon={<PieChartOutline sx={{ fontSize: 15 }} />} iconPosition="start" label="Overall Insights" />
+      <Tab icon={<CodeOutlined sx={{ fontSize: 15 }} />} iconPosition="start" label="JSON" />
+    </Tabs>
+  );
+  const content = (
+    <>
+      {activeTab === 0 && <TranscriptView transcript={transcript} recording={recording} />}
+      {activeTab === 1 && <InsightView analysis={analysis} datasetId={datasetId} exportUrl={exportUrl} />}
+      {activeTab === 2 && <OverallView analyses={analyses} recordings={recordings} workforce={workforce} overall={overall} datasetId={datasetId} onRefresh={onRefresh} onSelectRecording={onSelectRecording} exportUrl={overallExportUrl} />}
+      {activeTab === 3 && <JsonView analysis={analysis} transcript={transcript} recording={recording} />}
+    </>
+  );
+  const iconButtonSx = { flexShrink: 0, color: "#6c4fe0", border: "1px solid #e4e1f4", borderRadius: "9px", "&:hover": { bgcolor: "#f3f0ff", borderColor: "#6c4fe0" } };
+
   return (
-    <Paper variant="outlined" sx={{ borderColor: "#e4e1f4", borderRadius: "16px", boxShadow: "0 8px 24px rgba(76, 58, 170, .06)", minHeight: 690, overflow: "hidden" }}>
-      <Tabs value={activeTab} onChange={(_, value) => onTabChange(value)} sx={{ px: 1.15, borderBottom: "1px solid #ece9f6", minHeight: 45, bgcolor: "#fdfcff", "& .MuiTabs-indicator": { height: 3, borderRadius: "3px 3px 0 0" } }}>
-        <Tab icon={<DescriptionOutlined sx={{ fontSize: 15 }} />} iconPosition="start" label="Transcript" />
-        <Tab icon={<InsightsOutlined sx={{ fontSize: 15 }} />} iconPosition="start" label="Insights" />
-        <Tab icon={<PieChartOutline sx={{ fontSize: 15 }} />} iconPosition="start" label="Overall Insights" />
-        <Tab icon={<CodeOutlined sx={{ fontSize: 15 }} />} iconPosition="start" label="JSON" />
-      </Tabs>
-      <Box sx={{ p: 1.55 }}>
-        {activeTab === 0 && <TranscriptView transcript={transcript} recording={recording} />}
-        {activeTab === 1 && <InsightView analysis={analysis} datasetId={datasetId} exportUrl={exportUrl} />}
-        {activeTab === 2 && <OverallView analyses={analyses} recordings={recordings} workforce={workforce} overall={overall} datasetId={datasetId} onRefresh={onRefresh} onSelectRecording={onSelectRecording} exportUrl={overallExportUrl} />}
-        {activeTab === 3 && <JsonView analysis={analysis} transcript={transcript} recording={recording} />}
-      </Box>
-    </Paper>
+    <>
+      <Paper variant="outlined" sx={{ borderColor: "#e4e1f4", borderRadius: "16px", boxShadow: "0 8px 24px rgba(76, 58, 170, .06)", minHeight: 690, overflow: "hidden" }}>
+        <Box sx={{ display: "flex", alignItems: "center", px: 1.15, borderBottom: "1px solid #ece9f6", bgcolor: "#fdfcff" }}>
+          {tabs}
+          <Tooltip title="Open full screen">
+            <IconButton size="small" onClick={openPopup} aria-label="Open full screen" sx={{ ...iconButtonSx, ml: 1 }}>
+              <OpenInFull sx={{ fontSize: 16 }} />
+            </IconButton>
+          </Tooltip>
+        </Box>
+        <Box sx={{ p: 1.55 }}>
+          {popupOpen ? (
+            <Stack alignItems="center" justifyContent="center" spacing={1.2} sx={{ minHeight: 560, color: "text.secondary" }}>
+              <OpenInFull sx={{ fontSize: 30, color: "#b9addf" }} />
+              <Typography sx={{ fontSize: ".85rem", fontWeight: 700, color: "#2b2350" }}>{tabLabels[activeTab]} is open in full screen</Typography>
+              <Button size="small" variant="outlined" onClick={closePopup}>Close full screen</Button>
+            </Stack>
+          ) : content}
+        </Box>
+      </Paper>
+
+      {/* Full-screen view: closes with the X button or Esc. */}
+      <Dialog
+        open={popupOpen}
+        onClose={closePopup}
+        fullScreen
+        slots={{ transition: Fade }}
+        aria-labelledby="results-popup-title"
+        slotProps={{
+          backdrop: { sx: { bgcolor: "rgba(24, 16, 64, .55)", backdropFilter: "blur(3px)" } },
+          paper: { sx: { overflow: "hidden", display: "flex", flexDirection: "column" } },
+        }}
+      >
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1, px: 2, pt: 1.3, pb: 1.1, borderBottom: "1px solid #ece9f6", bgcolor: "#fdfcff", flexShrink: 0 }}>
+          <Typography id="results-popup-title" sx={{ fontSize: "1rem", fontWeight: 800, color: "#1d1640", whiteSpace: "nowrap", mr: 1 }}>{tabLabels[activeTab]}</Typography>
+          {tabs}
+          <Tooltip title="Exit full screen (Esc)">
+            <IconButton size="small" onClick={closePopup} aria-label="Exit full screen" sx={iconButtonSx}>
+              <Close sx={{ fontSize: 18 }} />
+            </IconButton>
+          </Tooltip>
+        </Box>
+        <Box sx={{ flex: 1, minHeight: 0, overflowY: "auto", px: { xs: 1.55, md: 3 }, py: 2 }}>
+          {content}
+        </Box>
+      </Dialog>
+    </>
   );
 }
 
