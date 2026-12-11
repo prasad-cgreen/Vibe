@@ -24,7 +24,6 @@ type PdfInput = {
   teamLeaders: TeamLeaderDetail[];
   assistantManagers: TeamLeaderDetail[];
   /** Calls in the calling-data sheet that have a recording link. */
-  recordingCount?: number;
 };
 type RGB = [number, number, number];
 type Align = "left" | "center" | "right";
@@ -119,7 +118,7 @@ function paletteFor(values: CountItem[]) {
   return colors;
 }
 
-export async function buildOverallInsightsPdf({ overall, agents, teamLeaders, assistantManagers, recordingCount }: PdfInput) {
+export async function buildOverallInsightsPdf({ overall, agents, teamLeaders, assistantManagers }: PdfInput) {
   const [{ jsPDF: JsPdf }, autoTableModule] = await Promise.all([import("jspdf"), import("jspdf-autotable")]);
   const autoTable = autoTableModule.default;
   const pdf: jsPDF = new JsPdf({ orientation: "landscape", unit: "in", format: [PAGE_WIDTH, PAGE_HEIGHT], compress: true });
@@ -191,7 +190,21 @@ export async function buildOverallInsightsPdf({ overall, agents, teamLeaders, as
     pdf.rect(0, 0, PAGE_WIDTH, PAGE_HEIGHT, "F");
     box(0.32, 0.29, 0.05, 0.53, 0.025, COLORS.teal);
     text(kicker.toUpperCase(), 0.50, 0.32, 4.8, 0.18, { size: 7.5, bold: true, color: COLORS.teal, charSpace: 0.006 });
-    text(title, 0.50, 0.62, 7.2, 0.38, { size: 21, bold: true, color: COLORS.ink });
+    const [titleStart, titleEnd] = title.split(" — ");
+    if (titleEnd) {
+      // The built-in PDF font cannot draw an em dash, so draw it as a short line.
+      const size = 21;
+      pdf.setFont("helvetica", "bold");
+      pdf.setFontSize(size);
+      const em = size / 72;
+      const startWidth = pdf.getTextWidth(titleStart);
+      text(titleStart, 0.50, 0.62, startWidth + 0.05, 0.38, { size, bold: true, color: COLORS.ink });
+      const dashX = 0.50 + startWidth + em * 0.28;
+      rule(dashX, 0.62 + em * 0.52, em * 0.9, COLORS.ink, size * 0.075);
+      text(titleEnd, dashX + em * 0.9 + em * 0.28, 0.62, 7.2, 0.38, { size, bold: true, color: COLORS.ink });
+    } else {
+      text(title, 0.50, 0.62, 7.2, 0.38, { size: 21, bold: true, color: COLORS.ink });
+    }
     text(subtitle, 0.50, 1.03, 8.8, 0.20, { size: 8.2, color: COLORS.muted });
     text("OVERALL INSIGHTS", 8.85, 0.32, 2.83, 0.18, { size: 7.2, bold: true, color: COLORS.muted, align: "right" });
     text(generatedLabel, 8.4, 0.55, 3.28, 0.18, { size: 7.2, color: COLORS.muted, align: "right" });
@@ -248,14 +261,13 @@ export async function buildOverallInsightsPdf({ overall, agents, teamLeaders, as
     // Rounded the same way as the PowerPoint export.
     const averageTenure = knownTenures.length ? Math.round(knownTenures.reduce((sum, value) => sum + value, 0) / knownTenures.length) : null;
     const withSecondaryCount = overall.agentsWithSecondary ?? 0;
-    const cards: Array<{ label: string; value: string; caption: string; accent: string; corner?: string }> = [
+    const cards: Array<{ label: string; value: string; caption: string; accent: string }> = [
       {
         label: "Analysed insights",
         // Same number as the centre of the "Exit interview analysis" chart.
         value: String(overall.classifiedAgents),
         caption: `Primary reason ${overall.classifiedAgents}  |  Secondary reason ${withSecondaryCount}`,
         accent: COLORS.teal,
-        corner: recordingCount === undefined ? undefined : `${recordingCount} recording${recordingCount === 1 ? "" : "s"} present`,
       },
       {
         label: "Average tenure",
@@ -270,13 +282,7 @@ export async function buildOverallInsightsPdf({ overall, agents, teamLeaders, as
       const card = cards[index];
       box(x, 1.28, cardWidth, 1.13, 0.08, COLORS.white, COLORS.line, 1);
       box(x + 0.13, 1.49, 0.035, 0.76, 0.017, card.accent);
-      if (card.corner) {
-        // Overall recording count from the calling-data sheet, in the card's top-right corner.
-        const pillWidth = 1.42;
-        box(x + cardWidth - 0.16 - pillWidth, 1.39, pillWidth, 0.24, 0.12, COLORS.softGreen, "BFE0DF", 0.6);
-        text(card.corner, x + cardWidth - 0.16 - pillWidth, 1.39, pillWidth, 0.24, { size: 6.8, bold: true, color: COLORS.tealDark, align: "center", valign: "middle" });
-      }
-      text(card.label.toUpperCase(), x + 0.25, 1.43, card.corner ? cardWidth - 2.0 : cardWidth - 0.5, 0.18, { size: 7.4, bold: true, color: COLORS.muted });
+      text(card.label.toUpperCase(), x + 0.25, 1.43, cardWidth - 0.5, 0.18, { size: 7.4, bold: true, color: COLORS.muted });
       text(card.value, x + 0.25, 1.70, cardWidth - 0.5, 0.36, { size: 21, bold: true, color: COLORS.ink });
       text(card.caption, x + 0.25, 2.17, cardWidth - 0.5, 0.15, { size: 7.2, color: COLORS.muted });
     });
@@ -426,7 +432,7 @@ export async function buildOverallInsightsPdf({ overall, agents, teamLeaders, as
   };
   const addFocusPage = (groups: FocusGroup[], role: "Team Leader" | "Assistant Manager", startIndex: number, page: number, totalPages: number) => {
     const plural = role === "Assistant Manager" ? "Assistant Managers" : "Team Leaders";
-    header(`Cgreen  /  ${role} focus`, role === "Team Leader" ? "Team Leader ExitWise" : `${role} exit overview`, `All ${plural} shown by current employee and exit records. Processes reflect last-known assignments.`);
+    header(`Cgreen  /  ${role} focus`, `Exit Overview — ${role}`, `All ${plural} shown by current employee and exit records. Processes reflect last-known assignments.`);
     const positions = [0.32, 4.16, 8.00];
     groups.forEach((group, index) => focusCard(group, positions[index], startIndex + index + 1, role));
     if (groups.length < 3) {

@@ -598,7 +598,7 @@ function OverallView({ analyses, recordings, workforce, overall, datasetId, onRe
   const downloadPdf = async () => {
     setExportingPdf(true);
     try {
-      await downloadOverallInsightsPdf({ overall, agents: agentDetails, teamLeaders, assistantManagers, recordingCount: recordings.filter((row) => row.hasRecording).length });
+      await downloadOverallInsightsPdf({ overall, agents: agentDetails, teamLeaders, assistantManagers });
     } catch {
       window.location.assign(exportUrl("pdf"));
     } finally {
@@ -1001,7 +1001,7 @@ function EnhancedOverallView({ analyses, recordings, overall, datasetId, onRefre
   const downloadPdf = async () => {
     setExportingPdf(true);
     try {
-      await downloadOverallInsightsPdf({ overall, agents: agentDetails, teamLeaders, assistantManagers, recordingCount: recordings.filter((row) => row.hasRecording).length });
+      await downloadOverallInsightsPdf({ overall, agents: agentDetails, teamLeaders, assistantManagers });
     } catch {
       window.location.assign(exportUrl("pdf"));
     } finally {
