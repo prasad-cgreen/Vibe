@@ -99,7 +99,7 @@ Done:
 - full-screen results panel;
 - Docker and Caddy deployment, with the data folder set by an env path;
 - README deployment guide;
-- HR wizard `/ui` (not yet committed at the time of writing).
+- HR wizard `/ui` (committed 2026-12-12).
 
 Open:
 - Add a login before going live (`/ui` shows employee names and call audio).
