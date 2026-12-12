@@ -3,9 +3,13 @@ import path from "node:path";
 import { Pool } from "pg";
 import type { Analysis, Dataset, Job, Recording } from "./types.js";
 
+// Relative data paths in .env are resolved from the folder that holds the .env
+// file (the project root), not from the API workspace folder npm runs it in.
+let envDir = process.cwd();
 for (const candidate of [path.resolve(process.cwd(), ".env"), path.resolve(process.cwd(), "../../.env")]) {
   try {
     process.loadEnvFile?.(candidate);
+    envDir = path.dirname(candidate);
     break;
   } catch {
     // Try the monorepo root when the API workspace is the current directory.
@@ -28,8 +32,8 @@ const jobs = new Map<string, Job>();
 const analyses = new Map<string, Map<string, Analysis>>();
 const transcripts = new Map<string, Transcript>();
 const pool = process.env.DATABASE_URL ? new Pool({ connectionString: process.env.DATABASE_URL }) : undefined;
-const filesRoot = path.resolve(process.env.FILES_ROOT ?? path.join(process.cwd(), "Files"));
-const statePath = path.resolve(process.env.LOCAL_STATE_PATH ?? path.join(filesRoot, "data", "api-state.json"));
+const filesRoot = path.resolve(envDir, process.env.FILES_ROOT ?? "Files");
+const statePath = path.resolve(envDir, process.env.LOCAL_STATE_PATH ?? path.join(filesRoot, "data", "api-state.json"));
 let latestDatasetId: string | undefined;
 let loadPromise: Promise<void> | undefined;
 let writeQueue: Promise<void> = Promise.resolve();
